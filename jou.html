@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Puzzle Emoji – Apprendre l’anglais</title>
+<style>
+:root {
+  --bg: #0f1220;
+  --card: #1b1f3b;
+  --text: #ffffff;
+  --muted: #aab0ff;
+  --accent: #6c7cff;
+  --tileBlue: #0055A4;
+  --tileWhite: #ffffff;
+  --tileRed: #EF4135;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: linear-gradient(135deg, #0f1220, #141844);
+  font-family: system-ui, Arial, sans-serif;
+  color: var(--text);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+#game {
+  background: var(--card);
+  width: 100%;
+  max-width: 380px;
+  padding: 24px;
+  border-radius: 24px;
+  box-shadow: 0 25px 60px rgba(0,0,0,0.5);
+  text-align: center;
+}
+
+h1 {
+  margin: 0 0 10px;
+  font-weight: 600;
+  font-size: 22px;
+}
+
+.instructions {
+  font-size: 14px;
+  color: var(--muted);
+  margin-bottom: 14px;
+}
+
+#stats {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 12px;
+}
+
+#board {
+  display: grid;
+  gap: 6px;
+  margin: 16px 0;
+}
+
+.cell {
+  aspect-ratio: 1 / 1;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: transform 0.15s ease;
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+}
+
+.cell:active { transform: scale(0.95); }
+.cell.reveal { animation: pop 0.3s ease; }
+
+#modal {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.65);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  z-index: 10;
+}
+
+#modalContent {
+  background: var(--card);
+  padding: 22px;
+  border-radius: 20px;
+  width: 90%;
+  max-width: 300px;
+  text-align: center;
+  animation: modalIn 0.25s ease;
+}
+
+#question {
+  font-size: 18px;
+  margin-bottom: 14px;
+}
+
+#answers button {
+  width: 100%;
+  margin: 6px 0;
+  padding: 12px;
+  border-radius: 12px;
+  border: none;
+  background: var(--accent);
+  color: white;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+#answers button:hover {
+  background: #4f55b8;
+}
+
+/* Animations */
+@keyframes pop {
+  0% { transform: scale(0.4); }
+  70% { transform: scale(1.1); }
+  100% { transform: scale(1); }
+}
+
+@keyframes modalIn {
+  from { transform: scale(0.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+</style>
+</head>
+<body>
+
+<div id="game">
+  <h1>🎯 Puzzle Emoji</h1>
+  <div class="instructions">
+    Clique sur une case pour révéler une partie de l'emoji.<br>
+    Choisis la bonne traduction anglaise pour le mot français affiché.
+  </div>
+
+  <div id="stats">
+    <div id="level">Niveau 1</div>
+    <div id="lives">❤️❤️❤️</div>
+    <div id="streak">🔥 0</div>
+  </div>
+
+  <div id="board"></div>
+</div>
+
+<div id="modal">
+  <div id="modalContent">
+    <div id="question"></div>
+    <div id="answers"></div>
+  </div>
+</div>
+
+<script>
+const board = document.getElementById("board");
+const modal = document.getElementById("modal");
+const questionText = document.getElementById("question");
+const answersDiv = document.getElementById("answers");
+const levelText = document.getElementById("level");
+const streakText = document.getElementById("streak");
+const livesText = document.getElementById("lives");
+
+let level = 1;
+let size = 3;
+let filled = 0;
+let streak = 0;
+let lives = 3;
+let selectedCell = null;
+
+const levelImages = [
+  { url: "https://www.clipartmax.com/png/middle/191-1912581_b-o-b-emojis-download-dog-emoji-transparent-background.png", bg: "#0055A4", grid: 3 },
+  { url: "https://freebiehive.com/wp-content/uploads/2023/11/Very-Happy-Emoji-PNG.jpg", bg: "#ffffff", grid: 4 },
+  { url: "https://p7.hiclipart.com/preview/538/624/10/tyrannosaurus-world-emoji-day-apple-emojipedia-t-rex.jpg", bg: "#EF4135", grid: 5 }
+];
+
+/* French → English question bank */
+let questions = [
+  { fr:"chien", en:["dog","cat","bird"], c:0 },
+  { fr:"chat", en:["cat","mouse","dog"], c:0 },
+  { fr:"maison", en:["house","tree","car"], c:0 },
+  { fr:"manger", en:["eat","drink","run"], c:0 },
+  { fr:"boire", en:["drink","sleep","talk"], c:0 },
+  { fr:"courir", en:["run","walk","jump"], c:0 },
+  { fr:"heureux", en:["happy","sad","angry"], c:0 },
+  { fr:"triste", en:["sad","fast","hot"], c:0 },
+  { fr:"grand", en:["big","young","small"], c:0 },
+  { fr:"petit", en:["small","big","old"], c:0 },
+  { fr:"ami", en:["friend","enemy","neighbor"], c:0 },
+  { fr:"livre", en:["book","pen","table"], c:0 },
+  { fr:"eau", en:["water","milk","juice"], c:0 },
+  { fr:"soleil", en:["sun","moon","star"], c:0 },
+  { fr:"voiture", en:["car","bike","bus"], c:0 },
+  { fr:"mauvais", en:["bad","good","hot"], c:0 },
+  { fr:"nouveau", en:["new","old","fast"], c:0 },
+  { fr:"vieux", en:["old","young","happy"], c:0 },
+  { fr:"jouer", en:["play","eat","drink"], c:0 },
+  { fr:"dormir", en:["sleep","run","walk"], c:0 }
+];
+
+questions.sort(()=>Math.random()-0.5);
+
+function buildLevel() {
+  board.innerHTML = "";
+  filled = 0;
+  streak = 0;
+  const lvl = levelImages[level-1];
+  size = lvl.grid;
+  board.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+  levelText.textContent = `Niveau ${level}`;
+  streakText.textContent = `🔥 0`;
+
+  const total = size * size;
+
+  for(let i=0;i<total;i++){
+    const row = Math.floor(i/size);
+    const col = i % size;
+    const cell = document.createElement("div");
+    cell.className = "cell";
+    cell.dataset.bg = lvl.bg;
+    cell.dataset.url = lvl.url;
+    const x = (col / (size-1)) * 100;
+    const y = (row / (size-1)) * 100;
+    cell.dataset.position = `${x}% ${y}%`;
+    cell.style.backgroundColor = lvl.bg;
+    cell.onclick = ()=> {
+      if(cell.classList.contains("reveal") || lives === 0) return;
+      selectedCell = cell;
+      askQuestion();
+    };
+    board.appendChild(cell);
+  }
+
+  updateStats();
+}
+
+function shuffleArray(arr){
+  for(let i=arr.length-1;i>0;i--){
+    const j = Math.floor(Math.random()*(i+1));
+    [arr[i],arr[j]] = [arr[j],arr[i]];
+  }
+  return arr;
+}
+
+function askQuestion() {
+  if(questions.length === 0) return;
+  const q = questions.pop();
+  modal.style.display = "flex";
+  questionText.innerHTML = `Mot français : <strong>${q.fr}</strong>`;
+  answersDiv.innerHTML = "";
+
+  const shuffled = shuffleArray([...q.en]);
+  shuffled.forEach(word=>{
+    const btn = document.createElement("button");
+    btn.textContent = word;
+    btn.onclick = ()=>checkAnswer(word === q.en[q.c]);
+    answersDiv.appendChild(btn);
+  });
+}
+
+function checkAnswer(correct){
+  modal.style.display = "none";
+  if(correct){
+    selectedCell.style.backgroundImage = `url(${selectedCell.dataset.url})`;
+    selectedCell.style.backgroundSize = `${size*100}% ${size*100}%`;
+    selectedCell.style.backgroundPosition = selectedCell.dataset.position;
+    selectedCell.classList.add("reveal");
+    filled++;
+    streak++;
+  } else {
+    lives--;
+    streak = 0;
+  }
+
+  updateStats();
+
+  if(filled === size*size){
+    if(level < levelImages.length){
+      level++;
+      setTimeout(buildLevel, 700);
+    } else {
+      setTimeout(()=>alert("🎉 Félicitations ! Vous avez terminé tous les niveaux !"), 300);
+    }
+  }
+
+  selectedCell = null;
+}
+
+function updateStats(){
+  streakText.textContent = `🔥 ${streak}`;
+  livesText.textContent = "❤️".repeat(lives);
+}
+
+buildLevel();
+</script>
+
+</body>
+</html>
